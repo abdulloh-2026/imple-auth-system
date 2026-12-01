@@ -1,28 +1,49 @@
 import axios from "axios";
 
+const baseURL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/+$/, "");
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000",
+  baseURL,
   withCredentials: true
 });
 
-let accessToken = null;
+const TOKEN_STORAGE_KEY = "leximind_access_token";
+
+let accessToken = typeof window !== "undefined"
+  ? window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
+  : null;
 let refreshHandler = null;
 let refreshing = false;
 let waiting = [];
 
 export function setAccessToken(token) {
   accessToken = token;
+  if (typeof window !== "undefined") {
+    if (token) {
+      window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  }
 }
+
+export function getAccessToken() {
+  return accessToken;
+}
+
 export function setRefreshHandler(handler) {
   refreshHandler = handler;
 }
+
 function resolveWaiting(error, token = null) {
-  waiting.forEach(({ resolve, reject }) => error ? reject(error) : resolve(token));
+  waiting.forEach(({ resolve, reject }) => (error ? reject(error) : resolve(token)));
   waiting = [];
 }
 
 api.interceptors.request.use((config) => {
-  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  if (accessToken) {
+    config.headers.Authorization = `Bearer ${accessToken}`;
+  }
   return config;
 });
 
@@ -31,10 +52,15 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config;
     const url = original?.url || "";
-    if (error.response?.status !== 401 || original?._retry ||
-        url.includes("/api/auth/login") || url.includes("/api/auth/register") ||
-        url.includes("/api/auth/google") || url.includes("/api/auth/refresh") ||
-        url.includes("/api/auth/logout")) {
+    if (
+      error.response?.status !== 401 ||
+      original?._retry ||
+      url.includes("/api/auth/login") ||
+      url.includes("/api/auth/register") ||
+      url.includes("/api/auth/google") ||
+      url.includes("/api/auth/refresh") ||
+      url.includes("/api/auth/logout")
+    ) {
       return Promise.reject(error);
     }
 

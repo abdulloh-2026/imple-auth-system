@@ -3,7 +3,11 @@ import crypto from "crypto";
 
 export function createAccessToken(user) {
   return jwt.sign(
-    { sub: user._id.toString(), email: user.email },
+    {
+      sub: user._id.toString(),
+      email: user.email,
+      googleId: user.googleId || null
+    },
     process.env.ACCESS_SECRET,
     { expiresIn: process.env.ACCESS_EXPIRES || "15m" }
   );

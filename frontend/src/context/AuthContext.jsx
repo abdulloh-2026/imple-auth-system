@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import api, { setAccessToken, setRefreshHandler } from "../services/api";
+import api, { getAccessToken, setAccessToken, setRefreshHandler } from "../services/api";
 
 const AuthContext = createContext(null);
 
@@ -21,27 +21,50 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setRefreshHandler(refreshSession);
-    refreshSession().catch(() => {
-      setAccessToken(null);
-      setUser(null);
-    }).finally(() => setLoading(false));
+
+    const bootstrap = async () => {
+      try {
+        await refreshSession();
+      } catch {
+        // Fallback when cross-site cookie is blocked but session token exists
+        if (getAccessToken()) {
+          try {
+            const { data } = await api.get("/api/auth/me");
+            setUser(data.user);
+            return;
+          } catch {
+            // Token invalid or expired
+          }
+        }
+        setAccessToken(null);
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    bootstrap();
   }, []);
 
   const register = async (form) => {
     const { data } = await api.post("/api/auth/register", form);
     return saveSession(data);
   };
+
   const login = async (form) => {
     const { data } = await api.post("/api/auth/login", form);
     return saveSession(data);
   };
+
   const googleLogin = async (credential) => {
     const { data } = await api.post("/api/auth/google", { credential });
     return saveSession(data);
   };
+
   const logout = async () => {
-    try { await api.post("/api/auth/logout"); }
-    finally {
+    try {
+      await api.post("/api/auth/logout");
+    } finally {
       setAccessToken(null);
       setUser(null);
     }

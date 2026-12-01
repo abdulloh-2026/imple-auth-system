@@ -1,70 +1,68 @@
-# Simple Auth System
+# LexiMind AI (JWT Auth + Google OAuth + Vocabulary + AI Chat)
 
-React + Express + MongoDB asosidagi sodda Register / Login / Logout loyihasi.
+React + Express + MongoDB asosida qurilgan to'liq veb-platforma:
+- **JWT Authentication** (Access Token + HttpOnly Refresh Token rotation)
+- **Google orqali ro'yxatdan o'tish va kirish** (`googleId` va avatar MongoDB'da saqlanadi, profil sahifasida ko'rinadi)
+- **Smart Vocabulary (Lug'at)**: so'zlarni saqlash, Auto-fill (avtomatik tarjima, transkripsiya va misol), talaffuz (Web Speech API), Flashcard mashqlar va progress statistikasi
+- **Resilient AI Chat**: suhbat tarixi MongoDB'da saqlanadi, istalgan savolga javob beradi (Matematika, Bilim bazasi, Tarjima, Kodlash, Shaxsiy lug'at testi va AI Gateway), xatolik bermaydi va bir xil javobni qaytarmaydi. Ixtiyoriy ravishda `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY` yoki `OPENROUTER_API_KEY` ulash ham mumkin.
 
-## Talablar
-- Node.js 18 yoki undan yangi
-- MongoDB Community Server (local) ishga tushgan bo‘lishi kerak
-- npm
+---
 
-## 1. O‘rnatish
-Loyiha papkasida terminal oching:
+## 1. Lokal ishga tushirish
 
 ```bash
 npm install
 npm install --prefix backend
 npm install --prefix frontend
-```
-
-## 2. Muhit sozlamalari
-`backend/.env` va `frontend/.env` fayllari loyiha ichida tayyor. `backend/.env` ichidagi ACCESS_SECRET va REFRESH_SECRET tasodifiy uzun qiymatlar bilan oldindan yaratilgan. Ularni hech kimga yubormang va GitHub'ga yuklamang.
-
-Google Client ID hozirgi Google Cloud loyihangiz uchun qo‘yilgan:
-`960004924338-mfbo5qoslnnd6dq3namf280qsan2lun2.apps.googleusercontent.com`
-
-Agar boshqa Google OAuth Client yaratsangiz, `backend/.env` dagi `GOOGLE_CLIENT_ID` va `frontend/.env` dagi `VITE_GOOGLE_CLIENT_ID` qiymatlarini bir xil yangi Client ID bilan almashtiring.
-
-Google Cloud sozlamalari:
-- OAuth Client turi: Web application
-- Authorized JavaScript origins: `http://localhost:5173`
-- Audience: External
-- Testing holatida o‘zingizning Google emailingiz Test users ichida bo‘lishi kerak.
-
-## 3. MongoDB
-MongoDB Server kompyuteringizda o‘rnatilgan va ishlayotgan bo‘lishi kerak. Standart manzil:
-`mongodb://127.0.0.1:27017/simple_auth`
-
-Agar backend `ECONNREFUSED 127.0.0.1:27017` desa, MongoDB server ishga tushmagan yoki o‘rnatilmagan.
-
-## 4. Ishga tushirish
-Loyiha asosiy papkasida:
-
-```bash
 npm run dev
 ```
 
-Frontend: http://localhost:5173
-Backend: http://localhost:5000
-Health check: http://localhost:5000/api/health
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:5000`
+- Health check: `http://localhost:5000/api/health`
 
-## 5. Nimalar ishlatilgan?
-- `bcryptjs`: parollarni hash qilish va tekshirish.
-- `jsonwebtoken`: Access Token va Refresh Token.
-- `cookie-parser`: backendda cookie o‘qish.
-- HttpOnly Cookie: Refresh Tokenni JavaScriptdan yashirish.
-- `dotenv`: maxfiy sozlamalarni `.env` dan olish.
-- Refresh Token Rotation: yangilashda eski tokenni yangisiga almashtirish.
-- `google-auth-library`: Google ID Tokenni backendda tekshirish.
+`backend/.env` va `frontend/.env` fayllari `.gitignore` da yashirilgan va GitHub'ga yuklanmaydi.
 
-Access Token 15 daqiqa, Refresh Token 7 kun. Access Token faqat frontend xotirasida saqlanadi; localStorage/sessionStorage ishlatilmaydi.
+---
 
-## 6. API
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- `POST /api/auth/google`
-- `POST /api/auth/refresh`
-- `POST /api/auth/logout`
-- `GET /api/auth/me`
+## 2. GitHub, Render va Netlify'ga ulash
 
-## Eslatma
-Bu o‘rganish uchun mo‘ljallangan local demo. Productionga joylashdan oldin HTTPS, cookie domain/sameSite sozlamalari, rate limiting, email verification va xavfsizlik tekshiruvlarini alohida ko‘rib chiqish kerak.
+### A) GitHub'ga yuklash
+```bash
+git add .
+git commit -m "Add JWT, Google ID profile, Vocabulary, AI Chat and deploy configs"
+git push origin main
+```
+
+### B) Backendni Render'ga ulash
+Repozitoriy ildizida `render.yaml` tayyorlangan.
+1. [Render Dashboard](https://dashboard.render.com) -> **New +** -> **Web Service** (yoki **Blueprint**).
+2. GitHub repozitoriyingizni tanlang.
+3. Sozlamalar:
+   - **Root Directory:** `backend`
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+4. **Environment Variables** bo'limiga qo'shing:
+   - `NODE_ENV` = `production`
+   - `MONGO_URI` = MongoDB Atlas ulanish manzilingiz
+   - `ACCESS_SECRET` = uzun tasodifiy satr
+   - `REFRESH_SECRET` = boshqa uzun tasodifiy satr
+   - `GOOGLE_CLIENT_ID` = Google Cloud Client ID
+   - `CLIENT_URL` = Netlify frontend URL'ingiz (masalan: `https://sizning-sayt.netlify.app`)
+   - *(Ixtiyoriy)* `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENAI_API_KEY`
+
+> Muhim: MongoDB Atlas -> **Network Access** bo'limida `0.0.0.0/0` ruxsatini yoqing, aks holda Render serveri MongoDB'ga ulana olmaydi.
+
+### C) Frontendni Netlify'ga ulash
+Repozitoriy ildizida `netlify.toml` va `frontend/public/_redirects` tayyorlangan.
+1. [Netlify](https://app.netlify.com) -> **Add new site** -> **Import an existing project** -> GitHub.
+2. Build sozlamalari avtomatik olinadi (`base = "frontend"`, `command = "npm run build"`, `publish = "dist"`).
+3. **Environment variables** ga qo'shing:
+   - `VITE_API_URL` = Render backend URL'ingiz (masalan: `https://leximind-backend.onrender.com`)
+   - `VITE_GOOGLE_CLIENT_ID` = Google Cloud Client ID (backenddagi bilan bir xil)
+4. Deploy qiling!
+
+### D) Google Cloud Console sozlamasi
+Google OAuth live saytda ishlashi uchun Google Cloud Console -> **APIs & Services** -> **Credentials** -> OAuth 2.0 Client ID -> **Authorized JavaScript origins** ga ikkalasini ham qo'shing:
+- `http://localhost:5173`
+- `https://sizning-sayt.netlify.app`

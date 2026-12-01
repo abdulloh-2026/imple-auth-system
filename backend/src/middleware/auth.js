@@ -8,6 +8,7 @@ export function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, process.env.ACCESS_SECRET);
     req.userId = payload.sub;
+    req.user = { userId: payload.sub, email: payload.email };
     next();
   } catch {
     return res.status(401).json({ message: "Access token yaroqsiz yoki muddati tugagan" });

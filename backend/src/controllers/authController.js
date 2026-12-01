@@ -1,4 +1,3 @@
-
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { OAuth2Client } from "google-auth-library";
@@ -12,9 +11,34 @@ import {
   refreshCookieOptions
 } from "../utils/tokens.js";
 
-const googleClient = new OAuth2Client(
-  process.env.GOOGLE_CLIENT_ID
-);
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+function formatUser(user) {
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    googleId: user.googleId || null,
+    avatar: user.avatar || null,
+    authProvider: user.authProvider,
+    createdAt: user.createdAt
+  };
+}
+
+async function issueSession(user, res) {
+  const accessToken = createAccessToken(user);
+  const refreshToken = createRefreshToken(user);
+
+  user.refreshTokenHash = hashToken(refreshToken);
+  await user.save();
+
+  res.cookie("refreshToken", refreshToken, refreshCookieOptions());
+
+  return {
+    accessToken,
+    user: formatUser(user)
+  };
+}
 
 // REGISTER
 export const register = async (req, res) => {
@@ -27,11 +51,14 @@ export const register = async (req, res) => {
       });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
+    if (password.length < 6) {
+      return res.status(400).json({
+        message: "Parol kamida 6 ta belgidan iborat bo'lsin."
+      });
+    }
 
-    const existingUser = await User.findOne({
-      email: normalizedEmail
-    });
+    const normalizedEmail = email.toLowerCase().trim();
+    const existingUser = await User.findOne({ email: normalizedEmail });
 
     if (existingUser) {
       return res.status(409).json({
@@ -48,27 +75,14 @@ export const register = async (req, res) => {
       authProvider: "local"
     });
 
-    const accessToken = createAccessToken(user);
-    const refreshToken = createRefreshToken(user);
-
-    user.refreshTokenHash = hashToken(refreshToken);
-    await user.save();
-
-    res.cookie("refreshToken", refreshToken, refreshCookieOptions);
+    const session = await issueSession(user, res);
 
     return res.status(201).json({
       message: "Ro'yxatdan o'tish muvaffaqiyatli!",
-      accessToken,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email
-      }
+      ...session
     });
-
   } catch (error) {
     console.error("Register error:", error);
-
     return res.status(500).json({
       message: "Register jarayonida xatolik yuz berdi."
     });
@@ -90,16 +104,19 @@ export const login = async (req, res) => {
       email: email.toLowerCase().trim()
     });
 
-    if (!user || !user.password) {
+    if (!user) {
       return res.status(401).json({
         message: "Email yoki parol noto'g'ri."
       });
     }
 
-    const isMatch = await bcrypt.compare(
-      password,
-      user.password
-    );
+    if (!user.password) {
+      return res.status(401).json({
+        message: "Bu hisob Google orqali yaratilgan. Google bilan kiring."
+      });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
       return res.status(401).json({
@@ -107,34 +124,21 @@ export const login = async (req, res) => {
       });
     }
 
-    const accessToken = createAccessToken(user);
-    const refreshToken = createRefreshToken(user);
-
-    user.refreshTokenHash = hashToken(refreshToken);
-    await user.save();
-
-    res.cookie("refreshToken", refreshToken, refreshCookieOptions);
+    const session = await issueSession(user, res);
 
     return res.json({
       message: "Login muvaffaqiyatli!",
-      accessToken,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email
-      }
+      ...session
     });
-
   } catch (error) {
     console.error("Login error:", error);
-
     return res.status(500).json({
       message: "Login jarayonida xatolik yuz berdi."
     });
   }
 };
 
-// GOOGLE LOGIN
+// GOOGLE LOGIN / REGISTER
 export const googleLogin = async (req, res) => {
   try {
     const { credential } = req.body;
@@ -146,7 +150,9 @@ export const googleLogin = async (req, res) => {
     }
 
     if (!process.env.GOOGLE_CLIENT_ID) {
-      throw new Error("GOOGLE_CLIENT_ID .env faylida topilmadi.");
+      return res.status(500).json({
+        message: "GOOGLE_CLIENT_ID serverda sozlanmagan."
+      });
     }
 
     const ticket = await googleClient.verifyIdToken({
@@ -156,54 +162,45 @@ export const googleLogin = async (req, res) => {
 
     const payload = ticket.getPayload();
 
-    if (!payload || !payload.email || !payload.email_verified) {
+    if (!payload || !payload.email || !payload.email_verified || !payload.sub) {
       return res.status(401).json({
         message: "Google hisobini tasdiqlab bo'lmadi."
       });
     }
 
     const email = payload.email.toLowerCase().trim();
+    const googleId = payload.sub;
 
-    let user = await User.findOne({ email });
+    let user = await User.findOne({
+      $or: [{ googleId }, { email }]
+    });
 
     if (!user) {
       user = await User.create({
-        name: payload.name || "Google User",
+        name: payload.name || email.split("@")[0],
         email,
-        googleId: payload.sub,
+        googleId,
+        avatar: payload.picture || null,
         authProvider: "google"
       });
     } else {
-      user.googleId = payload.sub;
-
+      user.googleId = googleId;
+      if (payload.picture && !user.avatar) {
+        user.avatar = payload.picture;
+      }
       if (!user.name && payload.name) {
         user.name = payload.name;
       }
-
-      await user.save();
     }
 
-    const accessToken = createAccessToken(user);
-    const refreshToken = createRefreshToken(user);
-
-    user.refreshTokenHash = hashToken(refreshToken);
-    await user.save();
-
-    res.cookie("refreshToken", refreshToken, refreshCookieOptions);
+    const session = await issueSession(user, res);
 
     return res.json({
       message: "Google orqali kirish muvaffaqiyatli!",
-      accessToken,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email
-      }
+      ...session
     });
-
   } catch (error) {
     console.error("Google auth error:", error);
-
     return res.status(401).json({
       message: error.message || "Google orqali kirishda xatolik yuz berdi."
     });
@@ -221,12 +218,10 @@ export const refresh = async (req, res) => {
       });
     }
 
-    const decoded = jwt.verify(
-      refreshToken,
-      process.env.REFRESH_SECRET
-    );
+    const decoded = jwt.verify(refreshToken, process.env.REFRESH_SECRET);
+    const userId = decoded.sub || decoded.userId;
 
-    const user = await User.findById(decoded.userId);
+    const user = await User.findById(userId);
 
     if (!user || user.refreshTokenHash !== hashToken(refreshToken)) {
       return res.status(401).json({
@@ -234,30 +229,10 @@ export const refresh = async (req, res) => {
       });
     }
 
-    const accessToken = createAccessToken(user);
-    const newRefreshToken = createRefreshToken(user);
-
-    user.refreshTokenHash = hashToken(newRefreshToken);
-    await user.save();
-
-    res.cookie(
-      "refreshToken",
-      newRefreshToken,
-      refreshCookieOptions
-    );
-
-    return res.json({
-      accessToken,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email
-      }
-    });
-
+    const session = await issueSession(user, res);
+    return res.json(session);
   } catch (error) {
     console.error("Refresh error:", error);
-
     return res.status(401).json({
       message: "Sessiya muddati tugagan. Qayta login qiling."
     });
@@ -266,41 +241,32 @@ export const refresh = async (req, res) => {
 
 // LOGOUT
 export const logout = async (req, res) => {
+  const cookieOpts = refreshCookieOptions();
   try {
     const refreshToken = req.cookies?.refreshToken;
 
     if (refreshToken) {
-      const decoded = jwt.verify(
-        refreshToken,
-        process.env.REFRESH_SECRET
-      );
-
-      await User.findByIdAndUpdate(decoded.userId, {
-        refreshTokenHash: null
-      });
+      const decoded = jwt.verify(refreshToken, process.env.REFRESH_SECRET);
+      const userId = decoded.sub || decoded.userId;
+      if (userId) {
+        await User.findByIdAndUpdate(userId, { refreshTokenHash: null });
+      }
     }
-
-    res.clearCookie("refreshToken", refreshCookieOptions);
-
-    return res.json({
-      message: "Logout muvaffaqiyatli!"
-    });
-
   } catch (error) {
     console.error("Logout error:", error);
-
-    res.clearCookie("refreshToken", refreshCookieOptions);
-
-    return res.json({
-      message: "Logout amalga oshirildi."
-    });
   }
+
+  res.clearCookie("refreshToken", cookieOpts);
+  return res.json({
+    message: "Logout muvaffaqiyatli!"
+  });
 };
 
 // CURRENT USER
 export const me = async (req, res) => {
   try {
-    const user = await User.findById(req.user.userId).select("-password -refreshTokenHash");
+    const userId = req.userId || req.user?.userId;
+    const user = await User.findById(userId).select("-password -refreshTokenHash");
 
     if (!user) {
       return res.status(404).json({
@@ -309,12 +275,10 @@ export const me = async (req, res) => {
     }
 
     return res.json({
-      user
+      user: formatUser(user)
     });
-
   } catch (error) {
     console.error("Me error:", error);
-
     return res.status(500).json({
       message: "Server xatoligi."
     });
