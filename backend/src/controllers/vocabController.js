@@ -1,5 +1,44 @@
 import Word from "../models/Word.js";
 
+const LANGUAGE_WORDS = {
+  uz: [
+    { term: "salom", translation: "Привет / Hello", phonetic: "[saˈlom]", partOfSpeech: "interjection", example: "Salom, qandaysiz?", category: "Daily" },
+    { term: "rahmat", translation: "Спасибо / Thank you", phonetic: "[ˈraxmat]", partOfSpeech: "noun", example: "Rahmat, siz juda mehribon ekansiz.", category: "Daily" },
+    { term: "kitob", translation: "Книга / Book", phonetic: "[kiˈtɔb]", partOfSpeech: "noun", example: "Bu kitob juda qiziq.", category: "Daily" },
+    { term: "uy", translation: "Дом / House", phonetic: "[uːj]", partOfSpeech: "noun", example: "Men uyda o'tiryapman.", category: "Daily" },
+    { term: "ish", translation: "Работа / Work", phonetic: "[ɪʃ]", partOfSpeech: "noun", example: "Bugun ko'p ish bor.", category: "Daily" },
+    { term: "do'st", translation: "Друг / Friend", phonetic: "[dɵst]", partOfSpeech: "noun", example: "U mening eng yaqin do'stim.", category: "Daily" },
+    { term: "o'qimoq", translation: "Читать / To read", phonetic: "[ɵʔiˈmɔq]", partOfSpeech: "verb", example: "Men har kuni kitob o'qiyman.", category: "Daily" },
+    { term: "yozmoq", translation: "Писать / To write", phonetic: "[jɔzˈmɔq]", partOfSpeech: "verb", example: "Sizga xat yozmoqchiman.", category: "Daily" },
+    { term: "oqimoq", translation: "Учиться / To study", phonetic: "[ɔʔiˈmɔq]", partOfSpeech: "verb", example: "Bolalar maktabda o'qiydi.", category: "Daily" },
+    { term: "suyak", translation: "Кость / Bone", phonetic: "[suˈjak]", partOfSpeech: "noun", example: "Bu suyak juda kattalik.", category: "Body" }
+  ],
+  ru: [
+    { term: "привет", translation: "Salom / Hello", phonetic: "[prʲɪˈvʲet]", partOfSpeech: "interjection", example: "Привет, как дела?", category: "Daily" },
+    { term: "спасибо", translation: "Rahmat / Thank you", phonetic: "[spɐˈsʲibə]", partOfSpeech: "noun", example: "Спасибо за помощь!", category: "Daily" },
+    { term: "книга", translation: "Kitob / Book", phonetic: "[ˈknʲiɡə]", partOfSpeech: "noun", example: "Эта книга очень интересная.", category: "Daily" },
+    { term: "дом", translation: "Uy / House", phonetic: "[dom]", partOfSpeech: "noun", example: "Я дома сейчас.", category: "Daily" },
+    { term: "работа", translation: "Ish / Work", phonetic: "[rɐˈbotə]", partOfSpeech: "noun", example: "У меня сегодня много работы.", category: "Daily" },
+    { term: "друг", translation: "Do'st / Friend", phonetic: "[druk]", partOfSpeech: "noun", example: "Он мой лучший друг.", category: "Daily" },
+    { term: "читать", translation: "O'qimoq / To read", phonetic: "[ˈtɕitətʲ]", partOfSpeech: "verb", example: "Я читаю книгу каждый день.", category: "Daily" },
+    { term: "писать", translation: "Yozmoq / To write", phonetic: "[pʲɪˈsatʲ]", partOfSpeech: "verb", example: "Я хочу написать тебе письмо.", category: "Daily" },
+    { term: "учиться", translation: "O'qimoq (o'rganmoq) / To study", phonetic: "[ʊˈtɕit͡sə]", partOfSpeech: "verb", example: "Дети учатся в школе.", category: "Daily" },
+    { term: "кость", translation: "Suyak / Bone", phonetic: "[kosʲtʲ]", partOfSpeech: "noun", example: "Эта кость очень большая.", category: "Body" }
+  ],
+  en: [
+    { term: "hello", translation: "Salom / Привет", phonetic: "/həˈləʊ/", partOfSpeech: "interjection", example: "Hello, how are you?", category: "Daily" },
+    { term: "thank you", translation: "Rahmat / Спасибо", phonetic: "/θæŋk juː/", partOfSpeech: "phrase", example: "Thank you for your help!", category: "Daily" },
+    { term: "book", translation: "Kitob / Книга", phonetic: "/bʊk/", partOfSpeech: "noun", example: "This book is very interesting.", category: "Daily" },
+    { term: "house", translation: "Uy / Дом", phonetic: "/haʊs/", partOfSpeech: "noun", example: "I am at home right now.", category: "Daily" },
+    { term: "work", translation: "Ish / Работа", phonetic: "/wɜːrk/", partOfSpeech: "noun", example: "I have a lot of work today.", category: "Daily" },
+    { term: "friend", translation: "Do'st / Друг", phonetic: "/frend/", partOfSpeech: "noun", example: "He is my best friend.", category: "Daily" },
+    { term: "read", translation: "O'qimoq / Читать", phonetic: "/riːd/", partOfSpeech: "verb", example: "I read a book every day.", category: "Daily" },
+    { term: "write", translation: "Yozmoq / Писать", phonetic: "/raɪt/", partOfSpeech: "verb", example: "I want to write you a letter.", category: "Daily" },
+    { term: "study", translation: "O'qimoq (o'rganmoq) / Учиться", phonetic: "/ˈstʌdi/", partOfSpeech: "verb", example: "Children study at school.", category: "Daily" },
+    { term: "bone", translation: "Suyak / Кость", phonetic: "/boʊn/", partOfSpeech: "noun", example: "This bone is very large.", category: "Body" }
+  ]
+};
+
 const STARTER_WORDS = [
   {
     term: "resilient",
@@ -343,5 +382,37 @@ export const deleteWord = async (req, res) => {
   } catch (error) {
     console.error("Delete word error:", error);
     return res.status(500).json({ message: "So'zni o'chirishda xatolik." });
+  }
+};
+
+export const getWordsByLanguage = async (req, res) => {
+  try {
+    const userId = req.userId;
+    const { lang } = req.params;
+
+    if (!LANGUAGE_WORDS[lang]) {
+      return res.status(400).json({ message: "Noto'g'ri til. Mavjud: uz, ru, en" });
+    }
+
+    const userWords = await Word.find({ user: userId }).select("term");
+    const existingTerms = new Set(userWords.map(w => w.term.toLowerCase()));
+
+    const langWords = LANGUAGE_WORDS[lang]
+      .filter(item => !existingTerms.has(item.term.toLowerCase()))
+      .slice(0, 10)
+      .map((item, index) => ({
+        ...item,
+        level: "A1",
+        _id: `temp-${lang}-${index}`
+      }));
+
+    return res.json({
+      words: langWords,
+      language: lang,
+      message: `${langWords.length} ta yangi so'z topildi`
+    });
+  } catch (error) {
+    console.error("Get words by language error:", error);
+    return res.status(500).json({ message: "So'zlarni olishda xatolik." });
   }
 };
